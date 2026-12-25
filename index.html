@@ -1008,9 +1008,11 @@
   paper.addEventListener('click', function (e) { if (typeTimer && e.target !== $('closeLetter')) finishTyping(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && letterEl.classList.contains('open')) closeLetter(); });
 
-  /* sorpresa después de la cuenta regresiva: canción y fotos.
-     Edita SURPRISE: pon tu audio como cancion.mp3 y tus fotos en la carpeta fotos/ (1.jpg, 2.jpg...) junto a este archivo.
-     Para probarla ya, abre la página con #sorpresa al final del enlace. */
+  /* sorpresa: canción y fotos (todo en la raíz del repo).
+     Fotos en la raíz: 1.jpg, 2.jpg, 3.jpg... (también .jpeg .png .webp)
+     Canción opcional: cancion.mp3 en la raíz.
+     Si no encuentra las fotos locales, usa placeholders bonitos.
+     Para abrir la sorpresa ya: añade #sorpresa al final de la URL. */
   var SURPRISE = {
     song: 'cancion.mp3',
     songTitle: 'Nuestra canción',
@@ -1018,10 +1020,33 @@
     introTitle: 'Nuestra canción',
     introLine: 'Y algunos de mis momentos favoritos contigo.',
     outroLine: 'Feliz Navidad, amor mío.',
-    // 21 fotos: fotos/1 ... fotos/21 (acepta .jpg, .jpeg, .png o .webp). Para poner una frase bajo una foto, escribe su cap.
-    photos: (function () { var a = [], i; for (i = 1; i <= 21; i++) a.push({ src: 'fotos/' + i, cap: '' }); return a; })()
+    // Cambia el número si tienes más o menos fotos. Puedes añadir "cap" a cada una.
+    photos: (function () {
+      var a = [], i, captions = [
+        '', '', '', '', '', '', '', '', '', '',
+        '', '', '', '', '', '', '', '', '', '', ''
+      ];
+      // Rutas en la raíz (sin carpeta fotos/): 1.jpg, 2.jpg, ...
+      for (i = 1; i <= 21; i++) a.push({ src: String(i), cap: captions[i - 1] || '' });
+      return a;
+    })()
   };
   var EXTS = ['jpg', 'jpeg', 'png', 'webp', 'JPG', 'JPEG', 'PNG'];
+  // Placeholders suaves (paisajes / luces) por si no hay fotos locales todavía
+  var PLACEHOLDERS = [
+    'https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=900&q=80',
+    'https://images.unsplash.com/photo-1482517967863-00be99b648eb?w=900&q=80',
+    'https://images.unsplash.com/photo-1543589077-47d81606c1bf?w=900&q=80',
+    'https://images.unsplash.com/photo-1576919228236-a097ba6b7ab2?w=900&q=80',
+    'https://images.unsplash.com/photo-1513885535751-8b9238bd345a?w=900&q=80',
+    'https://images.unsplash.com/photo-1545048702-79362596cdc9?w=900&q=80',
+    'https://images.unsplash.com/photo-1607346256330-dee7af15f7c5?w=900&q=80',
+    'https://images.unsplash.com/photo-1512909006721-3d6018887383?w=900&q=80',
+    'https://images.unsplash.com/photo-1482517967863-00be99b648eb?w=900&q=80&sat=-20',
+    'https://images.unsplash.com/photo-1576919228236-a097ba6b7ab2?w=900&q=80&sat=-30',
+    'https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=900&q=80&sat=-40',
+    'https://images.unsplash.com/photo-1543589077-47d81606c1bf?w=900&q=80&sat=-20'
+  ];
   var surpriseOn = false, sCur = 0, sTimer = null, sEls = [], sItems = [], sAudio = null, sx0 = 0;
   function mk(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; }
   function updateDock() { $('btnSurprise').hidden = !(surpriseOn && stage !== 'intro'); }
@@ -1038,7 +1063,9 @@
     var st = $('sStage'), dots = $('sDots');
     st.innerHTML = ''; dots.innerHTML = ''; sEls = []; sItems = [];
     sItems.push({ k: 'intro', cap: '' });
-    (SURPRISE.photos || []).forEach(function (p) { sItems.push({ k: 'photo', src: p.src, cap: p.cap || '' }); });
+    (SURPRISE.photos || []).forEach(function (p, idx) {
+      sItems.push({ k: 'photo', src: p.src, cap: p.cap || '', idx: idx });
+    });
     sItems.push({ k: 'outro', cap: '' });
     sItems.forEach(function (it) {
       var d = mk('div', 'slide ' + (it.k === 'photo' ? 'photo' : 'card'));
@@ -1053,14 +1080,27 @@
       } else {
         var bgI = mk('img', 'sbg'), fg = mk('img', 'sfg');
         bgI.alt = ''; bgI.setAttribute('aria-hidden', 'true'); fg.alt = it.cap || 'Una foto de nosotros';
-        var hasExt = /\.[a-z0-9]{3,4}$/i.test(it.src), ei = 0;
-        var setSrc = function () { var u = hasExt ? it.src : it.src + '.' + EXTS[ei]; bgI.src = u; fg.src = u; };
+        var hasExt = /\.[a-z0-9]{3,4}$/i.test(it.src), ei = 0, usedPlaceholder = false;
+        var setSrc = function () {
+          var u = hasExt ? it.src : it.src + '.' + EXTS[ei];
+          bgI.src = u; fg.src = u;
+        };
         bgI.decoding = 'async'; fg.decoding = 'async';
         fg.onerror = function () {
           if (!hasExt && ei < EXTS.length - 1) { ei++; setSrc(); return; }
+          // Sin archivo local → placeholder bonito
+          if (!usedPlaceholder) {
+            usedPlaceholder = true;
+            var phUrl = PLACEHOLDERS[it.idx % PLACEHOLDERS.length];
+            bgI.src = phUrl; fg.src = phUrl;
+            return;
+          }
+          // Si también falla el placeholder (sin internet), muestra corazón
           if (bgI.parentNode) d.removeChild(bgI);
           if (fg.parentNode) d.removeChild(fg);
-          var ph = mk('div', 'ph'); ph.appendChild(mk('div', 'phh', '♥')); ph.appendChild(mk('div', '', 'Aquí va una foto de ustedes'));
+          var ph = mk('div', 'ph');
+          ph.appendChild(mk('div', 'phh', '♥'));
+          ph.appendChild(mk('div', '', 'Pon tu foto aquí (' + (it.idx + 1) + '.jpg)'));
           d.appendChild(ph);
         };
         d.appendChild(bgI); d.appendChild(fg); setSrc();
